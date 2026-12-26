@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lembah Cahaya — Game Open World Kecil</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { width:100%; height:100%; overflow:hidden; background:#1a2b1a;
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif; color:#fff; }
+  #wrap { position:relative; width:100vw; height:100vh; }
+  canvas { display:block; width:100%; height:100%; background:#5da85d; }
+  .overlay { position:absolute; inset:0; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; text-align:center;
+    background:rgba(10,25,15,.82); z-index:10; padding:24px; }
+  .overlay h1 { font-size:clamp(32px,6vw,58px); letter-spacing:1px; margin-bottom:8px;
+    color:#ffe98a; text-shadow:0 3px 0 #7a5a00, 0 6px 18px rgba(0,0,0,.5); }
+  .overlay h2 { font-size:clamp(24px,4vw,40px); color:#ffe98a; margin-bottom:10px; }
+  .overlay p { max-width:560px; line-height:1.55; font-size:16px; color:#e8f3e8; margin:6px 0; }
+  .keys { display:flex; gap:8px; flex-wrap:wrap; justify-content:center; margin:14px 0; }
+  .key { background:#243b26; border:1px solid #6fae6f; border-bottom:3px solid #6fae6f;
+    border-radius:8px; padding:6px 12px; font-size:14px; }
+  button { margin-top:16px; background:#f2c94c; color:#3a2a00; border:none; cursor:pointer;
+    font-size:18px; font-weight:700; padding:13px 34px; border-radius:999px;
+    box-shadow:0 4px 0 #b98f1d; transition:transform .08s; }
+  button:hover { transform:translateY(-1px); }
+  button:active { transform:translateY(2px); box-shadow:0 2px 0 #b98f1d; }
+  .hidden { display:none !important; }
+  #hud { position:absolute; top:14px; left:14px; z-index:5; pointer-events:none;
+    background:rgba(10,25,15,.72); border:1px solid rgba(255,255,255,.25);
+    border-radius:12px; padding:10px 14px; min-width:230px; }
+  #hud .score { font-size:20px; font-weight:800; color:#ffe98a; }
+  #hud .quest { font-size:14px; margin-top:4px; line-height:1.45; color:#e8f3e8; }
+  #hud .bar { height:8px; background:rgba(255,255,255,.18); border-radius:99px; margin-top:7px; overflow:hidden; }
+  #hud .bar > div { height:100%; width:0%; background:#7ee08a; border-radius:99px; transition:width .25s; }
+  #hint { position:absolute; bottom:18px; left:50%; transform:translateX(-50%); z-index:5;
+    background:rgba(10,25,15,.78); border:1px solid rgba(255,255,255,.25); border-radius:999px;
+    padding:8px 18px; font-size:15px; pointer-events:none; white-space:nowrap; }
+  #dialog { position:absolute; bottom:64px; left:50%; transform:translateX(-50%); z-index:6;
+    width:min(560px,92vw); background:rgba(12,28,16,.94); border:2px solid #f2c94c;
+    border-radius:14px; padding:14px 18px; pointer-events:none; }
+  #dialog .name { font-weight:800; color:#ffe98a; margin-bottom:4px; }
+  #dialog .text { line-height:1.5; font-size:15px; }
+  #toast { position:absolute; top:18px; left:50%; transform:translateX(-50%); z-index:7;
+    background:#f2c94c; color:#3a2a00; font-weight:700; border-radius:999px;
+    padding:9px 20px; font-size:15px; pointer-events:none; opacity:0; transition:opacity .25s; }
+  #minimapWrap { position:absolute; top:14px; right:14px; z-index:5; pointer-events:none;
+    background:rgba(10,25,15,.72); border:1px solid rgba(255,255,255,.25);
+    border-radius:12px; padding:8px; text-align:center; }
+  #minimapWrap div { font-size:11px; letter-spacing:2px; color:#cfe6cf; margin-bottom:4px; }
+  #minimap { display:block; border-radius:8px; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game"></canvas>
+
+  <div id="hud" class="hidden">
+    <div class="score">💎 <span id="gemCount">0</span> / 8 &nbsp;·&nbsp; ⭐ <span id="score">0</span></div>
+    <div class="quest" id="questText">Quest: Temui Tetua Mira di desa (tanda ! kuning).</div>
+    <div class="bar"><div id="questBar"></div></div>
+  </div>
+
+  <div id="minimapWrap" class="hidden">
+    <div>PETA</div>
+    <canvas id="minimap" width="168" height="126"></canvas>
+  </div>
+
+  <div id="toast"></div>
+  <div id="hint" class="hidden"></div>
+
+  <div id="dialog" class="hidden">
+    <div class="name" id="dialogName"></div>
+    <div class="text" id="dialogText"></div>
+  </div>
+
+  <div id="title" class="overlay">
+    <h1>🌄 Lembah Cahaya</h1>
+    <p>Sebuah game <b>open world</b> kecil yang berjalan sepenuhnya offline.
+       Jelajahi lembah yang luas, temui warga desa, dan bantu Tetua Mira
+       mengumpulkan <b>8 Permata Cahaya</b> yang tersebar di hutan, danau, dan bukit.</p>
+    <div class="keys">
+      <span class="key">W A S D / ← ↑ ↓ → — Bergerak</span>
+      <span class="key">Shift — Lari</span>
+      <span class="key">E — Bicara</span>
+      <span class="key">P — Jeda</span>
+      <span class="key">R — Ulang</span>
+    </div>
+    <p>Ikuti titik-titik di minimap: <span style="color:#ffe98a">kuning = NPC quest</span>,
+       <span style="color:#7ee8fa">biru = permata</span>, putih = kamu.</p>
+    <button id="startBtn">▶ Mulai Petualangan</button>
+  </div>
+
+  <div id="win" class="overlay hidden">
+    <h2>🏆 Lembah Kembali Bercahaya!</h2>
+    <p id="winText"></p>
+    <button id="againBtn">↻ Main Lagi</button>
+  </div>
+
+  <div id="pause" class="overlay hidden">
+    <h2>⏸ Jeda</h2>
+    <p>Tekan <b>P</b> lagi untuk melanjutkan.</p>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ============================================================
+   Lembah Cahaya — open world kecil, satu file, tanpa aset luar.
+   Semua gambar digambar dengan canvas; tidak ada CDN/gambar/font
+   eksternal, jadi game ini jalan offline langsung dari file.
+   ============================================================ */
+
+var canvas = document.getElementById("game");
+var ctx = canvas.getContext("2d");
+var mini = document.getElementById("minimap");
+var mctx = mini.getContext("2d");
+
+var WORLD = { w: 2400, h: 1800 };          // dunia jauh lebih besar dari layar
+var TOTAL_GEMS = 8;
+
+function resize() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+window.addEventListener("resize", resize);
+resize();
+
+/* ---------- util ---------- */
+function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
+function dist(a, b) { var dx = a.x - b.x, dy = a.y - b.y; return Math.sqrt(dx*dx + dy*dy); }
+// RNG ber-seed supaya tata letak hutan sama di setiap permainan.
+function makeRng(seed) {
+  var s = seed >>> 0;
+  return function () {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+/* ---------- isi dunia ---------- */
+var lake = { x: 1750, y: 420, rx: 300, ry: 190 };
+var houses = [
+  { x: 300, y: 300, w: 150, h: 110, roof: "#b5533c", wall: "#f0dfC0" },
+  { x: 560, y: 240, w: 130, h: 100, roof: "#7a4a8c", wall: "#e8ddf2" },
+  { x: 420, y: 560, w: 140, h: 105, roof: "#3c7ab5", wall: "#dcebf5" },
+  { x: 1900, y: 1250, w: 145, h: 108, roof: "#b5533c", wall: "#f0dfc0" },
+  { x: 1050, y: 1450, w: 135, h: 100, roof: "#4a8c5a", wall: "#e2f0e2" }
+];
+var trees = [], rocks = [], flowers = [];
+(function scatter() {
+  var rnd = makeRng(20261226);
+  function clearOf(x, y) {
+    if (Math.hypot(x - 480, y - 430) < 260) return false;                 // desa
+    var lx = (x - lake.x) / lake.rx, ly = (y - lake.y) / lake.ry;
+    if (lx*lx + ly*ly < 1.25) return false;                               // danau
+    for (var i = 0; i < houses.length; i++) {
+      var h = houses[i];
+      if (x > h.x - 70 && x < h.x + h.w + 70 && y > h.y - 70 && y < h.y + h.h + 70) return false;
+    }
+    return true;
+  }
+  var tries = 0;
+  while (trees.length < 190 && tries++ < 4000) {
+    var x = 60 + rnd() * (WORLD.w - 120), y = 60 + rnd() * (WORLD.h - 120);
+    if (clearOf(x, y)) trees.push({ x: x, y: y, r: 20 + rnd() * 16, hue: rnd() });
+  }
+  tries = 0;
+  while (rocks.length < 55 && tries++ < 2000) {
+    var rx = 60 + rnd() * (WORLD.w - 120), ry = 60 + rnd() * (WORLD.h - 120);
+    if (clearOf(rx, ry)) rocks.push({ x: rx, y: ry, r: 14 + rnd() * 18 });
+  }
+  for (var i = 0; i < 260; i++) {
+    flowers.push({ x: rnd() * WORLD.w, y: rnd() * WORLD.h,
+                   c: ["#ffd166", "#ef476f", "#ffffff", "#c77dff"][i % 4] });
+  }
+})();
+
+var npcs = [
+  { name: "Tetua Mira", x: 500, y: 470, color: "#8e44ad", hat: "#f2c94c", quest: true,
+    lines: {
+      start: "Ah, penjelajah! Delapan Permata Cahaya kami hilang tersebar di lembah. " +
+             "Kumpulkan semuanya lalu bawa kembali padaku, ya. Lihat minimap — titik biru adalah permata.",
+      during: "Permata itu berkilau biru. Coba cari di tepi danau, hutan timur, dan bukit selatan.",
+      ready: "Kamu menemukan semuanya! Lembah ini berhutang budi padamu.",
+      done: "Lihat, cahaya lembah sudah kembali. Terima kasih, pahlawan kecil."
+    } },
+  { name: "Bimo si Penjaga", x: 640, y: 430, color: "#2471a3", hat: "#154360",
+    lines: { idle: "Tahan Shift untuk lari. Hati-hati, pohon dan rumah tidak bisa ditembus — aku sudah mencobanya." } },
+  { name: "Sari si Pemancing", x: 1480, y: 560, color: "#ca6f1e", hat: "#f9e79f",
+    lines: { idle: "Ikan di danau ini pemalu, tapi kemarin aku melihat sesuatu berkilau biru di tepinya…" } },
+  { name: "Pak Darto si Petani", x: 1120, y: 1380, color: "#229954", hat: "#b7950b",
+    lines: { idle: "Ladangku di selatan subur sekali. Kadang ada benda berkilau di antara tanaman — ambil saja kalau ketemu!" } },
+  { name: "Nara si Pengembara", x: 1980, y: 1180, color: "#c0392b", hat: "#641e16",
+    lines: { idle: "Aku sudah keliling lembah ini. Rumah di tenggara itu tempatku singgah — di dekatnya ada permata, kurasa." } }
+];
+
+var gemSpots = [
+  [1500, 330], [2150, 300], [2050, 900], [1200, 250],
+  [850, 950], [350, 1250], [1150, 1580], [1850, 1520]
+];
+
+/* ---------- keadaan permainan ---------- */
+var player, gems, questStage, score, started, paused, won, startTime, dialogNpc;
+var cam = { x: 0, y: 0 };
+var keys = {};
+
+function reset() {
+  player = { x: 480, y: 520, r: 16, speed: 235, dir: 1, walk: 0, moving: false };
+  gems = gemSpots.map(function (p) { return { x: p[0], y: p[1], taken: false, bob: Math.random() * 6.28 }; });
+  questStage = "meet";            // meet -> collect -> return -> done
+  score = 0; started = false; paused = false; won = false;
+  startTime = 0; dialogNpc = null;
+  updateHud();
+  hideDialog();
+}
+
+function gemsHeld() { return gems.filter(function (g) { return g.taken; }).length; }
+
+function updateHud() {
+  document.getElementById("gemCount").textContent = gemsHeld();
+  document.getElementById("score").textContent = score;
+  var t = document.getElementById("questText");
+  var bar = document.getElementById("questBar");
+  if (questStage === "meet") {
+    t.textContent = "Quest: Temui Tetua Mira di desa (tanda ! kuning), tekan E untuk bicara.";
+    bar.style.width = "0%";
+  } else if (questStage === "collect") {
+    t.textContent = "Quest: Kumpulkan Permata Cahaya (" + gemsHeld() + "/" + TOTAL_GEMS + ").";
+    bar.style.width = (gemsHeld() / TOTAL_GEMS * 100) + "%";
+  } else if (questStage === "return") {
+    t.textContent = "Quest: Semua permata terkumpul! Antar kembali ke Tetua Mira.";
+    bar.style.width = "100%";
+  } else {
+    t.textContent = "Quest selesai. Lembah kembali bercahaya! ✨";
+    bar.style.width = "100%";
+  }
+}
+
+var toastTimer = null;
+function toast(msg) {
+  var el = document.getElementById("toast");
+  el.textContent = msg; el.style.opacity = "1";
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function () { el.style.opacity = "0"; }, 2400);
+}
+
+function showDialog(npc, text) {
+  dialogNpc = npc;
+  document.getElementById("dialogName").textContent = npc.name;
+  document.getElementById("dialogText").textContent = text;
+  document.getElementById("dialog").classList.remove("hidden");
+}
+function hideDialog() {
+  dialogNpc = null;
+  document.getElementById("dialog").classList.add("hidden");
+}
+
+/* ---------- input ---------- */
+window.addEventListener("keydown", function (e) {
+  var k = e.key.toLowerCase();
+  keys[k] = true;
+  if (["arrowup","arrowdown","arrowleft","arrowright"," "].indexOf(k) >= 0) e.preventDefault();
+  if (!started || won) return;
+  if (k === "p") {
+    paused = !paused;
+    document.getElementById("pause").classList.toggle("hidden", !paused);
+  }
+  if (k === "r") { var wasStarted = started; reset(); started = wasStarted; startTime = performance.now(); toast("Permainan diulang dari awal."); }
+  if (k === "e" && !paused) talk();
+});
+window.addEventListener("keyup", function (e) { keys[e.key.toLowerCase()] = false; });
+
+function nearestNpc() {
+  var best = null, bestD = 78;
+  npcs.forEach(function (n) {
+    var d = dist(player, n);
+    if (d < bestD) { bestD = d; best = n; }
+  });
+  return best;
+}
+
+function talk() {
+  var npc = nearestNpc();
+  if (!npc) return;
+  if (dialogNpc === npc) { hideDialog(); return; }   // E lagi = tutup dialog
+  if (npc.quest) {
+    if (questStage === "meet") {
+      questStage = "collect"; score += 50;
+      showDialog(npc, npc.lines.start);
+      toast("Quest dimulai: kumpulkan 8 Permata Cahaya!");
+    } else if (questStage === "collect") {
+      showDialog(npc, npc.lines.during + " (" + gemsHeld() + "/" + TOTAL_GEMS + " terkumpul)");
+    } else if (questStage === "return") {
+      questStage = "done"; score += 500; won = true;
+      showDialog(npc, npc.lines.ready);
+      updateHud();
+      var secs = Math.round((performance.now() - startTime) / 1000);
+      document.getElementById("winText").textContent =
+        "Kamu mengantar 8 Permata Cahaya dalam " + Math.floor(secs / 60) + " menit " +
+        (secs % 60) + " detik. Skor akhir: " + score + " ⭐";
+      setTimeout(function () {
+        document.getElementById("win").classList.remove("hidden");
+      }, 900);
+    } else {
+      showDialog(npc, npc.lines.done);
+    }
+  } else {
+    showDialog(npc, npc.lines.idle);
+    if (!npc.met) { npc.met = true; score += 25; toast("Kenalan baru: " + npc.name + " (+25 ⭐)"); }
+  }
+  updateHud();
+}
+
+/* ---------- tabrakan ---------- */
+function blocked(x, y, r) {
+  if (x < r + 8 || y < r + 8 || x > WORLD.w - r - 8 || y > WORLD.h - r - 8) return true;
+  var lx = (x - lake.x) / (lake.rx - 6), ly = (y - lake.y) / (lake.ry - 6);
+  if (lx*lx + ly*ly < 1) return true;
+  var i, h;
+  for (i = 0; i < houses.length; i++) {
+    h = houses[i];
+    if (x + r > h.x && x - r < h.x + h.w && y + r > h.y + 18 && y - r < h.y + h.h) return true;
+  }
+  for (i = 0; i < trees.length; i++) {
+    if (Math.hypot(x - trees[i].x, y - trees[i].y) < r + 9) return true;
+  }
+  for (i = 0; i < rocks.length; i++) {
+    if (Math.hypot(x - rocks[i].x, y - rocks[i].y) < r + rocks[i].r * 0.72) return true;
+  }
+  for (i = 0; i < npcs.length; i++) {
+    if (Math.hypot(x - npcs[i].x, y - npcs[i].y) < r + 13) return true;
+  }
+  return false;
+}
+
+/* ---------- update ---------- */
+function update(dt) {
+  var dx = 0, dy = 0;
+  if (keys["a"] || keys["arrowleft"]) dx -= 1;
+  if (keys["d"] || keys["arrowright"]) dx += 1;
+  if (keys["w"] || keys["arrowup"]) dy -= 1;
+  if (keys["s"] || keys["arrowdown"]) dy += 1;
+  player.moving = (dx !== 0 || dy !== 0);
+  if (player.moving) {
+    var len = Math.hypot(dx, dy); dx /= len; dy /= len;
+    var sp = player.speed * (keys["shift"] ? 1.65 : 1);
+    var nx = player.x + dx * sp * dt;
+    var ny = player.y + dy * sp * dt;
+    if (!blocked(nx, player.y, player.r)) player.x = nx;   // geser menyusuri rintangan
+    if (!blocked(player.x, ny, player.r)) player.y = ny;
+    if (dx !== 0) player.dir = dx > 0 ? 1 : -1;
+    player.walk += dt * (keys["shift"] ? 13 : 9);
+  }
+  if (dialogNpc && dist(player, dialogNpc) > 110) hideDialog();
+
+  gems.forEach(function (g) {
+    if (!g.taken && questStage !== "meet" && dist(player, g) < 34) {
+      g.taken = true; score += 100;
+      toast("💎 Permata Cahaya didapat! (" + gemsHeld() + "/" + TOTAL_GEMS + ") +100 ⭐");
+      if (gemsHeld() === TOTAL_GEMS) {
+        questStage = "return";
+        toast("Semua permata terkumpul! Kembali ke Tetua Mira.");
+      }
+      updateHud();
+    }
+  });
+
+  var hint = document.getElementById("hint");
+  var near = nearestNpc();
+  if (near && !dialogNpc) {
+    hint.textContent = "Tekan E untuk bicara dengan " + near.name;
+    hint.classList.remove("hidden");
+  } else {
+    hint.classList.add("hidden");
+  }
+}
+
+/* ---------- gambar ---------- */
+function drawPerson(x, y, color, hat, dir, walk, moving, isPlayer) {
+  var bob = moving ? Math.abs(Math.sin(walk)) * 3 : 0;
+  ctx.save();
+  ctx.translate(x, y - bob);
+  ctx.fillStyle = "rgba(0,0,0,.22)";
+  ctx.beginPath(); ctx.ellipse(0, 16 + bob, 14, 5, 0, 0, 6.29); ctx.fill();
+  // kaki
+  var step = moving ? Math.sin(walk) * 6 : 0;
+  ctx.fillStyle = "#3b2f2f";
+  ctx.fillRect(-8 + step * 0.4, 6, 6, 11);
+  ctx.fillRect(2 - step * 0.4, 6, 6, 11);
+  // badan
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(-11, -14, 22, 24, 7); else ctx.rect(-11, -14, 22, 24);
+  ctx.fill();
+  // kepala + topi
+  ctx.fillStyle = "#f2c79b";
+  ctx.beginPath(); ctx.arc(0, -22, 10, 0, 6.29); ctx.fill();
+  ctx.fillStyle = hat;
+  ctx.beginPath(); ctx.arc(0, -25, 10.5, Math.PI, 0); ctx.fill();
+  ctx.fillRect(-13, -26, 26, 3.5);
+  // mata mengikuti arah hadap
+  ctx.fillStyle = "#222";
+  ctx.beginPath(); ctx.arc(3.5 * dir, -21, 1.7, 0, 6.29); ctx.fill();
+  if (isPlayer) {  // ransel
+    ctx.fillStyle = "#e67e22";
+    ctx.fillRect(-6 - 8 * dir, -11, 7, 15);
+  }
+  ctx.restore();
+}
+
+function draw(t) {
+  cam.x = clamp(player.x - canvas.width / 2, 0, Math.max(0, WORLD.w - canvas.width));
+  cam.y = clamp(player.y - canvas.height / 2, 0, Math.max(0, WORLD.h - canvas.height));
+  if (WORLD.w < canvas.width) cam.x = (WORLD.w - canvas.width) / 2;
+  if (WORLD.h < canvas.height) cam.y = (WORLD.h - canvas.height) / 2;
+
+  ctx.fillStyle = "#4e944f";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.save();
+  ctx.translate(-cam.x, -cam.y);
+
+  // petak rumput dua nada
+  var tile = 120;
+  var x0 = Math.max(0, Math.floor(cam.x / tile) * tile);
+  var y0 = Math.max(0, Math.floor(cam.y / tile) * tile);
+  for (var tx = x0; tx < cam.x + canvas.width + tile; tx += tile) {
+    for (var ty = y0; ty < cam.y + canvas.height + tile; ty += tile) {
+      if (((tx / tile) + (ty / tile)) % 2 === 0) {
+        ctx.fillStyle = "#57a357";
+        ctx.fillRect(tx, ty, tile, tile);
+      }
+    }
+  }
+  // jalan tanah desa
+  ctx.strokeStyle = "#c9a86a"; ctx.lineWidth = 46; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(480, 520); ctx.quadraticCurveTo(950, 700, 1500, 640);
+  ctx.quadraticCurveTo(1900, 900, 1970, 1220); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(950, 700); ctx.quadraticCurveTo(1050, 1100, 1120, 1400); ctx.stroke();
+
+  // bunga
+  flowers.forEach(function (f) {
+    if (f.x < cam.x - 10 || f.x > cam.x + canvas.width + 10 ||
+        f.y < cam.y - 10 || f.y > cam.y + canvas.height + 10) return;
+    ctx.fillStyle = f.c;
+    ctx.beginPath(); ctx.arc(f.x, f.y, 3, 0, 6.29); ctx.fill();
+  });
+
+  // danau
+  ctx.fillStyle = "#e6d29a";
+  ctx.beginPath(); ctx.ellipse(lake.x, lake.y, lake.rx + 16, lake.ry + 16, 0, 0, 6.29); ctx.fill();
+  ctx.fillStyle = "#3d9be9";
+  ctx.beginPath(); ctx.ellipse(lake.x, lake.y, lake.rx, lake.ry, 0, 0, 6.29); ctx.fill();
+  ctx.strokeStyle = "rgba(255,255,255,.55)"; ctx.lineWidth = 3;
+  for (var w = 0; w < 4; w++) {
+    var wy = lake.y - 70 + w * 46;
+    var off = Math.sin(t / 700 + w * 1.7) * 22;
+    ctx.beginPath();
+    ctx.moveTo(lake.x - 150 + off, wy);
+    ctx.quadraticCurveTo(lake.x - 70 + off, wy - 9, lake.x + 10 + off, wy);
+    ctx.quadraticCurveTo(lake.x + 90 + off, wy + 9, lake.x + 160 + off, wy);
+    ctx.stroke();
+  }
+
+  // pagar batas dunia
+  ctx.strokeStyle = "#7a5a36"; ctx.lineWidth = 10;
+  ctx.strokeRect(5, 5, WORLD.w - 10, WORLD.h - 10);
+
+  // rumah
+  houses.forEach(function (h) {
+    ctx.fillStyle = "rgba(0,0,0,.18)";
+    ctx.fillRect(h.x + 6, h.y + h.h - 4, h.w, 12);
+    ctx.fillStyle = h.wall;
+    ctx.fillRect(h.x, h.y + 26, h.w, h.h - 26);
+    ctx.fillStyle = h.roof;
+    ctx.beginPath();
+    ctx.moveTo(h.x - 14, h.y + 34); ctx.lineTo(h.x + h.w / 2, h.y - 34);
+    ctx.lineTo(h.x + h.w + 14, h.y + 34); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#6b4226";
+    ctx.fillRect(h.x + h.w / 2 - 15, h.y + h.h - 52, 30, 52);
+    ctx.fillStyle = "#ffe98a";
+    ctx.fillRect(h.x + 16, h.y + 52, 26, 26);
+    ctx.fillRect(h.x + h.w - 42, h.y + 52, 26, 26);
+    ctx.strokeStyle = "#6b4226"; ctx.lineWidth = 3;
+    ctx.strokeRect(h.x + 16, h.y + 52, 26, 26);
+    ctx.strokeRect(h.x + h.w - 42, h.y + 52, 26, 26);
+  });
+
+  // batu
+  rocks.forEach(function (r) {
+    ctx.fillStyle = "#8d9299";
+    ctx.beginPath(); ctx.ellipse(r.x, r.y, r.r, r.r * 0.78, 0, 0, 6.29); ctx.fill();
+    ctx.fillStyle = "#a9aeb5";
+    ctx.beginPath(); ctx.ellipse(r.x - r.r * 0.25, r.y - r.r * 0.3, r.r * 0.55, r.r * 0.4, 0, 0, 6.29); ctx.fill();
+  });
+
+  // permata (berdenyut + melayang)
+  gems.forEach(function (g) {
+    if (g.taken) return;
+    var bobY = Math.sin(t / 380 + g.bob) * 5;
+    var glow = 0.55 + Math.sin(t / 300 + g.bob) * 0.25;
+    ctx.fillStyle = "rgba(126,232,250," + glow * 0.45 + ")";
+    ctx.beginPath(); ctx.arc(g.x, g.y + bobY, 24, 0, 6.29); ctx.fill();
+    ctx.fillStyle = "#35c4e8";
+    ctx.beginPath();
+    ctx.moveTo(g.x, g.y - 17 + bobY); ctx.lineTo(g.x + 12, g.y + bobY);
+    ctx.lineTo(g.x, g.y + 17 + bobY); ctx.lineTo(g.x - 12, g.y + bobY);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#c9f4ff";
+    ctx.beginPath();
+    ctx.moveTo(g.x, g.y - 17 + bobY); ctx.lineTo(g.x + 12, g.y + bobY);
+    ctx.lineTo(g.x - 12, g.y + bobY); ctx.closePath(); ctx.fill();
+  });
+
+  // pohon + NPC + pemain, urut menurut y supaya tumpang-tindih terasa alami
+  var actors = [];
+  trees.forEach(function (tr) { actors.push({ y: tr.y, kind: "tree", o: tr }); });
+  npcs.forEach(function (n) { actors.push({ y: n.y, kind: "npc", o: n }); });
+  actors.push({ y: player.y, kind: "player", o: player });
+  actors.sort(function (a, b) { return a.y - b.y; });
+
+  actors.forEach(function (a) {
+    if (a.o.x < cam.x - 90 || a.o.x > cam.x + canvas.width + 90 ||
+        a.o.y < cam.y - 110 || a.o.y > cam.y + canvas.height + 90) return;
+    if (a.kind === "tree") {
+      var tr = a.o;
+      ctx.fillStyle = "rgba(0,0,0,.2)";
+      ctx.beginPath(); ctx.ellipse(tr.x, tr.y + 4, tr.r * 0.9, 8, 0, 0, 6.29); ctx.fill();
+      ctx.fillStyle = "#6b4226";
+      ctx.fillRect(tr.x - 5, tr.y - 16, 10, 22);
+      ctx.fillStyle = tr.hue > 0.5 ? "#2e7d32" : "#388e3c";
+      ctx.beginPath(); ctx.arc(tr.x, tr.y - 34, tr.r, 0, 6.29); ctx.fill();
+      ctx.fillStyle = tr.hue > 0.5 ? "#43a047" : "#4caf50";
+      ctx.beginPath(); ctx.arc(tr.x - tr.r * 0.35, tr.y - 46, tr.r * 0.68, 0, 6.29); ctx.fill();
+      ctx.beginPath(); ctx.arc(tr.x + tr.r * 0.35, tr.y - 44, tr.r * 0.6, 0, 6.29); ctx.fill();
+    } else if (a.kind === "npc") {
+      var n = a.o;
+      drawPerson(n.x, n.y, n.color, n.hat, player.x >= n.x ? 1 : -1, 0, false, false);
+      ctx.font = "bold 13px sans-serif"; ctx.textAlign = "center";
+      ctx.fillStyle = "rgba(0,0,0,.45)";
+      var tw = ctx.measureText(n.name).width + 14;
+      ctx.fillRect(n.x - tw / 2, n.y - 66, tw, 19);
+      ctx.fillStyle = "#fff";
+      ctx.fillText(n.name, n.x, n.y - 52);
+      if (n.quest && (questStage === "meet" || questStage === "return")) {
+        var bounce = Math.sin(t / 260) * 4;
+        ctx.font = "bold 30px sans-serif";
+        ctx.fillStyle = "#f2c94c";
+        ctx.strokeStyle = "#7a5a00"; ctx.lineWidth = 4;
+        ctx.strokeText(questStage === "meet" ? "!" : "?", n.x, n.y - 76 + bounce);
+        ctx.fillText(questStage === "meet" ? "!" : "?", n.x, n.y - 76 + bounce);
+      }
+    } else {
+      drawPerson(player.x, player.y, "#1f8a70", "#e74c3c",
+                 player.dir, player.walk, player.moving, true);
+    }
+  });
+
+  ctx.restore();
+  drawMinimap();
+}
+
+function drawMinimap() {
+  var sx = mini.width / WORLD.w, sy = mini.height / WORLD.h;
+  mctx.fillStyle = "#3f7d3f"; mctx.fillRect(0, 0, mini.width, mini.height);
+  mctx.fillStyle = "#3d9be9";
+  mctx.beginPath();
+  mctx.ellipse(lake.x * sx, lake.y * sy, lake.rx * sx, lake.ry * sy, 0, 0, 6.29);
+  mctx.fill();
+  mctx.fillStyle = "#d8c9a3";
+  houses.forEach(function (h) { mctx.fillRect(h.x * sx, h.y * sy, h.w * sx, h.h * sy); });
+  if (questStage !== "meet") {
+    mctx.fillStyle = "#7ee8fa";
+    gems.forEach(function (g) {
+      if (!g.taken) { mctx.beginPath(); mctx.arc(g.x * sx, g.y * sy, 3, 0, 6.29); mctx.fill(); }
+    });
+  }
+  npcs.forEach(function (n) {
+    mctx.fillStyle = n.quest ? "#f2c94c" : "#ffb3ba";
+    mctx.beginPath(); mctx.arc(n.x * sx, n.y * sy, n.quest ? 4 : 3, 0, 6.29); mctx.fill();
+  });
+  mctx.fillStyle = "#fff";
+  mctx.strokeStyle = "#222"; mctx.lineWidth = 1.5;
+  mctx.beginPath(); mctx.arc(player.x * sx, player.y * sy, 4, 0, 6.29); mctx.fill(); mctx.stroke();
+  mctx.strokeStyle = "rgba(255,255,255,.5)"; mctx.lineWidth = 1;
+  mctx.strokeRect(cam.x * sx, cam.y * sy, canvas.width * sx, canvas.height * sy);
+}
+
+/* ---------- loop utama ---------- */
+var last = 0;
+function frame(t) {
+  var dt = Math.min(0.05, (t - last) / 1000 || 0);
+  last = t;
+  if (started && !paused && !won) update(dt);
+  if (started) draw(t);
+  requestAnimationFrame(frame);
+}
+
+function startGame() {
+  reset();
+  started = true;
+  startTime = performance.now();
+  document.getElementById("title").classList.add("hidden");
+  document.getElementById("win").classList.add("hidden");
+  document.getElementById("hud").classList.remove("hidden");
+  document.getElementById("minimapWrap").classList.remove("hidden");
+  toast("Selamat datang di Lembah Cahaya! Temui Tetua Mira.");
+}
+document.getElementById("startBtn").addEventListener("click", startGame);
+document.getElementById("againBtn").addEventListener("click", startGame);
+
+reset();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
