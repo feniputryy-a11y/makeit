@@ -21,6 +21,8 @@ import { DOSSIER_MAX_BYTES, DOSSIER_MAX_IMAGES, DossierError, GAME_PATH_MAX_BYTE
 
 // Lembah Cahaya: open-world canvas game, one offline HTML file, quest for 8 light gems.
 const GAME_TITLE = 'Lembah Cahaya';
+const QUEST_GEMS = 8;
+const QUEST_KEEPER = 'Tetua Mira';
 const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
@@ -170,7 +172,7 @@ function refusalReport(dir: string, root: 'game' | 'app', caps: DossierCaps, err
   } catch {
     // A file that went away mid-walk: buildDossier's own words below still name what it refused.
   }
-  if (found.length === 0) return `main.ts (${GAME_TITLE}): no dossier.json written: ${err.message}`;
+  if (found.length === 0) return `main.ts (${GAME_TITLE}, quest: ${QUEST_GEMS} gems for ${QUEST_KEEPER}): no dossier.json written: ${err.message}`;
   return [
     `main.ts: no dossier.json written: buildDossier refuses this entry (${found.length === 1 ? '1 reason' : `${found.length} reasons`}):`,
     ...found.map((line) => `  ${line}`),
